@@ -6,18 +6,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import java.nio.file.StandardCopyOption;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Locale;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
 import java.util.UUID;
 
 @Slf4j
@@ -25,10 +28,24 @@ import java.util.UUID;
 public class FileStorageService {
 
     private final Path directory;
+    private final DiscoveryClient discoveryClient;
+    private final String instanceId;
+    private final RestClient replicaClient;
 
-    public FileStorageService(@Value("${storage.directory}") String directory) throws IOException {
+    public FileStorageService(
+            @Value("${storage.directory}") String directory,
+            @Value("${eureka.instance.instance-id}") String instanceId,
+            DiscoveryClient discoveryClient
+    ) throws IOException {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
         Files.createDirectories(this.directory);
+        this.instanceId = instanceId;
+        this.discoveryClient = discoveryClient;
+
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(10000);
+        this.replicaClient = RestClient.builder().requestFactory(factory).build();
     }
 
     public FileUploadResponse save(MultipartFile file) {
@@ -42,33 +59,13 @@ public class FileStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ожидается файл с расширением .csv");
         }
 
-        UUID id = UUID.randomUUID();
-        String fileName = id + ".csv";
-        Path destination = directory.resolve(fileName);
-        boolean created = false;
-
         try {
-            try (InputStream input = file.getInputStream(); OutputStream output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-                created = true;
-                input.transferTo(output);
-            }
-
-            long size = Files.size(destination);
-            log.info("сохранен CSV: id={}, size={}", id, size);
-
-            return new FileUploadResponse(id.toString(), fileName, size);
+            return saveReport(UUID.randomUUID(), file.getBytes());
         } catch (IOException exception) {
-            if (created) {
-                try {
-                    Files.deleteIfExists(destination);
-                } catch (IOException cleanupException) {
-                    exception.addSuppressed(cleanupException);
-                }
-            }
-
-            log.error("ошибка сохранения CSV: id={}", id, exception);
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "не удалось сохранить файл", exception);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "не удалось сохранить файл", exception);
         }
+
     }
 
     public Resource load(UUID id) {
@@ -83,7 +80,32 @@ public class FileStorageService {
     }
 
 
-    public synchronized FileUploadResponse saveReport(UUID reportId, byte[] content) throws IOException {
+    public FileUploadResponse saveReport(UUID id, byte[] content) throws IOException {
+        FileUploadResponse response = saveLocal(id, content);
+
+        var replica = discoveryClient.getInstances("vetclinic-storage").stream()
+                .filter(instance -> !instanceId.equals(instance.getInstanceId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "второй экземпляр storage недоступен"));
+
+        try {
+            replicaClient.put()
+                    .uri(replica.getUri().resolve("/api/files/" + id))
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .body(content)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "не удалось записать вторую копию", exception);
+        }
+
+        return response;
+    }
+
+
+    public synchronized FileUploadResponse saveLocal(UUID reportId, byte[] content) throws IOException {
         if (reportId == null || content == null || content.length == 0) {
             throw new IllegalArgumentException("отсутствует идентификатор или содержимое отчета");
         }

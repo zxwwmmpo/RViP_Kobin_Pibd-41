@@ -23,7 +23,8 @@ spring:
             - id: files
               uri: lb://vetclinic-storage
               predicates:
-                - Path=/api/files,/api/files/**
+                - Path=/api/files
+                - Method=POST
 
 eureka:
   client:

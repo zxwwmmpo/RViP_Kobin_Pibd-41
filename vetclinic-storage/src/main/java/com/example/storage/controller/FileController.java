@@ -4,6 +4,7 @@ import com.example.storage.dto.FileUploadResponse;
 import com.example.storage.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import java.io.IOException;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -30,6 +31,12 @@ public class FileController {
         FileUploadResponse response = storageService.save(file);
 
         return ResponseEntity.created(URI.create("/api/files/" + response.id())).body(response);
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<Void> saveReplica(@PathVariable("id") UUID id, @RequestBody byte[] content) throws IOException {
+        storageService.saveLocal(id, content);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

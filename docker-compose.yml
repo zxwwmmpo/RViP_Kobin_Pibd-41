@@ -56,7 +56,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?password}
     volumes:
       - application_logs:/logs
-      - report_files:/data/reports
+      - /data/reports
     depends_on:
       vetclinic-discovery:
         condition: service_healthy

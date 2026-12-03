@@ -183,15 +183,13 @@ services:
     networks:
       - vet_network
 
-  logstash:
-    image: docker.elastic.co/logstash/logstash:${ELASTIC_VERSION}
-    environment:
-      LS_JAVA_OPTS: "-Xms256m -Xmx256m"
+  fluent-bit:
+    image: fluent/fluent-bit:4.2.3
+    command: [ "-c", "/fluent-bit/etc/vetclinic.yaml" ]
     volumes:
-      - ./elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
-      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./elk/fluent-bit/fluent-bit.yaml:/fluent-bit/etc/vetclinic.yaml:ro
       - application_logs:/logs:ro
-      - logstash_data:/usr/share/logstash/data
+      - fluent_bit_data:/var/lib/fluent-bit
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -218,6 +216,6 @@ networks:
 volumes:
   application_logs:
   elasticsearch_data:
-  logstash_data:
+  fluent_bit_data:
   report_files:
   rabbitmq_data:

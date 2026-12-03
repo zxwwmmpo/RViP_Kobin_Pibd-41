@@ -1,0 +1,33 @@
+service:
+  flush: 1
+  log_level: info
+
+parsers:
+  - name: spring_ecs
+    format: json
+    time_key: "@timestamp"
+    time_format: "%Y-%m-%dT%H:%M:%S.%LZ"
+
+pipeline:
+  inputs:
+    - name: tail
+      tag: vetclinic
+      path: /logs/*.log
+      parser: spring_ecs
+      db: /var/lib/fluent-bit/tail.db
+      read_from_head: false
+      mem_buf_limit: 8M
+      buffer_max_size: 1M
+      skip_long_lines: true
+
+  outputs:
+    - name: es
+      match: vetclinic
+      host: elasticsearch
+      port: 9200
+      logstash_format: true
+      logstash_prefix: vetclinic-logs
+      time_key_nanos: true
+      suppress_type_name: true
+      generate_id: true
+      retry_limit: false

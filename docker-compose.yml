@@ -23,6 +23,7 @@ services:
       - SPRING_DATASOURCE_USERNAME=${DB_USER:?user}
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:?password}
       - EUREKA_URL=http://vetclinic-discovery:8761/eureka/
+      - 'SPRING_APPLICATION_JSON={"spring.cloud.discovery.client.simple.instances.vetclinic-discovery[0].uri":"http://vetclinic-discovery:8761"}'
       - TRACING_ENDPOINT=http://jaeger:4318/v1/traces
       - LOG_DIR=/logs
     volumes:
@@ -95,6 +96,9 @@ services:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USER=${RABBITMQ_USER:?user}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?password}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/vetclinic_report
+      - SPRING_DATASOURCE_USERNAME=${DB_USER:?user}
+      - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:?password}
     volumes:
       - application_logs:/logs
     depends_on:

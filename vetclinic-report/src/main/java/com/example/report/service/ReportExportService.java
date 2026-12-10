@@ -1,6 +1,7 @@
 package com.example.report.service;
 
 import com.example.report.dto.ReportMessage;
+import com.example.report.outbox.OutboxRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ public class ReportExportService {
 
     private final ReportService reportService;
     private final ReportMessagePublisher publisher;
+    private final OutboxRepository outbox;
 
     public UUID exportEmployees() {
         UUID reportId = UUID.randomUUID();
@@ -25,7 +27,9 @@ public class ReportExportService {
             }
         });
 
-        publisher.publish(new ReportMessage(1, reportId, rows));
+        var report = new ReportMessage(1, reportId, rows);
+        byte[] payload = publisher.preparePayload(report);
+        outbox.insert(reportId, payload);
         return reportId;
     }
 }

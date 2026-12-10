@@ -12,6 +12,9 @@ spring:
     template:
       mandatory: true
 
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.sql
+
   application:
     name: vetclinic-report
 

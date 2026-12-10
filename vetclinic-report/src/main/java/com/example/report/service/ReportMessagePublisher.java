@@ -9,6 +9,9 @@ import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,32 +27,46 @@ public class ReportMessagePublisher {
     private static final int MAX_MESSAGE_SIZE = 1024 * 1024;
     private final RabbitTemplate rabbitTemplate;
 
-    public void publish(ReportMessage report) {
-        CorrelationData correlation = new CorrelationData();
+    public byte[] preparePayload(ReportMessage report) {
+        byte[] payload = rabbitTemplate.getMessageConverter().toMessage(report, new MessageProperties()).getBody();
+        if (payload.length > MAX_MESSAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "данные отчета превышают 1 МБ");
+        }
+        return payload;
+    }
+
+    public boolean publish(UUID reportId, byte[] payload) {
+        var properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        properties.setContentEncoding("UTF-8");
+        properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        properties.setMessageId(reportId.toString());
+
+        var message = new Message(payload, properties);
+        var correlation = new CorrelationData();
 
         try {
-            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY, report, message -> {
-                if (message.getBody().length > MAX_MESSAGE_SIZE) {
-                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "данные отчета превышают 1 МБ");
-                }
-                message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-                message.getMessageProperties().setMessageId(report.reportId().toString());
-                return message;
-            }, correlation);
+            rabbitTemplate.send(
+                    RabbitConfig.EXCHANGE,
+                    RabbitConfig.ROUTING_KEY,
+                    message,
+                    correlation);
 
-            CorrelationData.Confirm confirm = correlation.getFuture().get(10, TimeUnit.SECONDS);
+            var confirm = correlation.getFuture().get(10, TimeUnit.SECONDS);
 
             if (!confirm.ack() || correlation.getReturned() != null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "брокер не подтвердил передачу отчета в очередь");
+                log.warn("RabbitMQ не подтвердил передачу отчета в очередь: reportId={}", reportId);
+                return false;
             }
 
-            log.info("данные отчета переданы в очередь: reportId={}", report.reportId());
+            return true;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ожидание подтверждения прервано", exception);
+            log.warn("ожидание подтверждения прервано: reportId={}", reportId);
+            return false;
         } catch (AmqpException | ExecutionException | TimeoutException exception) {
-            log.error("ошибка отправки отчета: reportId={}", report.reportId(), exception);
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "не удалось подтвердить отправку отчета", exception);
+            log.warn("не удалось подтвердить отправку отчета: reportId={}", reportId, exception);
+            return false;
         }
     }
 }

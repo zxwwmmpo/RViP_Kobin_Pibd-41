@@ -85,13 +85,16 @@ public class FileStorageService {
 
         var replica = discoveryClient.getInstances("vetclinic-storage").stream()
                 .filter(instance -> !instanceId.equals(instance.getInstanceId()))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.SERVICE_UNAVAILABLE, "второй экземпляр storage недоступен"));
+                .findFirst();
+
+        if (replica.isEmpty()) {
+            log.info("CSV сохранён локально, второй storage не найден: reportId={}", id);
+            return response;
+        }
 
         try {
             replicaClient.put()
-                    .uri(replica.getUri().resolve("/api/files/" + id))
+                    .uri(replica.get().getUri().resolve("/api/files/" + id))
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
                     .body(content)
                     .retrieve()

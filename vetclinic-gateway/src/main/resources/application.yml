@@ -1,6 +1,15 @@
 server:
   port: 8082
 
+auth:
+  username: ${AUTH_USERNAME}
+  password: ${AUTH_PASSWORD}
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: vetclinic-gateway
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+
 spring:
   application:
     name: vetclinic-gateway

@@ -35,6 +35,18 @@ spring:
                 - Path=/api/files
                 - Method=POST
 
+            - id: qualifications
+              uri: lb://vetclinic-storage
+              predicates:
+                - Path=/api/files/qualifications
+                - Method=POST
+
+            - id: qualification-status
+              uri: lb://vetclinic-storage
+              predicates:
+                - Path=/api/files/qualifications/{documentId}
+                - Method=GET
+
 eureka:
   client:
     register-with-eureka: false

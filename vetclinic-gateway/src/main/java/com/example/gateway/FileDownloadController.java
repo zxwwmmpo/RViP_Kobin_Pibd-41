@@ -28,7 +28,7 @@ public class FileDownloadController {
         this.storageClient = RestClient.builder().requestFactory(factory).build();
     }
 
-    @GetMapping("/api/files/{id}")
+    @GetMapping("/api/files/{id:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}")
     public ResponseEntity<byte[]> download(@PathVariable("id") UUID id) {
         int missingCopies = 0;
 

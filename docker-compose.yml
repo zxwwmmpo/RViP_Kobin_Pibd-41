@@ -25,6 +25,9 @@ services:
       - EUREKA_URL=http://vetclinic-discovery:8761/eureka/
       - 'SPRING_APPLICATION_JSON={"spring.cloud.discovery.client.simple.instances.vetclinic-discovery[0].uri":"http://vetclinic-discovery:8761"}'
       - TRACING_ENDPOINT=http://jaeger:4318/v1/traces
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=${RABBITMQ_USER:?user}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?password}
       - LOG_DIR=/logs
     volumes:
       - application_logs:/logs
@@ -52,12 +55,14 @@ services:
       TRACING_ENDPOINT: http://jaeger:4318/v1/traces
       LOG_DIR: /logs
       STORAGE_DIRECTORY: /data/reports
+      QUALIFICATION_DIRECTORY: /data/qualifications
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?user}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?password}
     volumes:
       - application_logs:/logs
       - /data/reports
+      - qualification_files:/data/qualifications
     depends_on:
       vetclinic-discovery:
         condition: service_healthy
@@ -226,3 +231,4 @@ volumes:
   fluent_bit_data:
   report_files:
   rabbitmq_data:
+  qualification_files:

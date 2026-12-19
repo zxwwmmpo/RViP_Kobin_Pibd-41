@@ -10,6 +10,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import com.example.demo.dto.EmployeeSortResponse;
+import com.example.sort.ParallelMergeSort;
+import java.util.Comparator;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import com.example.demo.dto.EmployeePageResponse;
@@ -87,6 +90,48 @@ public class EmployeeService {
                 employees.getTotalPages()
         );
     }
+
+    public EmployeeSortResponse getSortedEmployees(int threads, String sortBy, String direction) {
+
+        if (threads < 1 || threads > 32) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Количество потоков должно быть от 1 до 32");
+        }
+
+        if (!direction.equalsIgnoreCase("asc") && !direction.equalsIgnoreCase("desc")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Направление сортировки должно быть asc или desc");
+        }
+
+        List<Employee> employees = repository.findAll();
+
+        Comparator<Employee> comparator = switch (sortBy) {
+            case "id" -> Comparator.comparing(Employee::getId);
+            case "fullName" -> Comparator.comparing(Employee::getFullName, String.CASE_INSENSITIVE_ORDER);
+            case "qualification" -> Comparator.comparing(Employee::getQualification, String.CASE_INSENSITIVE_ORDER);
+            case "status" -> Comparator.comparing(Employee::getStatus);
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неизвестное поле сортировки");
+        };
+
+        if (direction.equalsIgnoreCase("desc")) {
+            comparator = comparator.reversed();
+        }
+
+        log.info("Начало сортировки: сотрудников={}, потоков={}, поле={}, направление={}", employees.size(), threads, sortBy, direction);
+
+        long startTime = System.nanoTime();
+
+        List<Employee> sortedEmployees = ParallelMergeSort.sort(employees, comparator, threads);
+
+        long endTime = System.nanoTime();
+
+        double sortingTimeMs = (endTime - startTime) / 1_000_000.0;
+
+        log.info("Сортировка завершена: сотрудников={}, потоков={}, время={} мс", sortedEmployees.size(), threads, sortingTimeMs);
+
+        List<EmployeeResponse> result = sortedEmployees.stream().map(this::mapToResponse).toList();
+
+        return new EmployeeSortResponse(result.size(), threads, sortBy, direction, sortingTimeMs, result);
+    }
+
 
     public void deleteEmployee(Long id) {
         if (!repository.existsById(id)) {

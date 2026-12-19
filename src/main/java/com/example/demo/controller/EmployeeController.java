@@ -6,6 +6,7 @@ import com.example.demo.dto.EmployeeResponse;
 import com.example.demo.entity.Employee;
 import com.example.demo.entity.Status;
 import com.example.demo.repository.EmployeeRepository;
+import com.example.demo.dto.EmployeeSortResponse;
 import com.example.demo.service.EmployeeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -61,6 +62,14 @@ public class EmployeeController {
 
         return response;
     }
+
+    @GetMapping("/sorted")
+    @Operation(summary = "Получение сотрудников с параллельной сортировкой слиянием")
+    public EmployeeSortResponse getSortedEmployees(@RequestParam(defaultValue = "5") int threads, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "asc") String direction) {
+        log.info("Получен запрос СОРТИРОВКИ: threads={}, sortBy={}, direction={}", threads, sortBy, direction);
+        return service.getSortedEmployees(threads, sortBy, direction);
+    }
+
 
     @DeleteMapping("/{id}")
     @Operation(summary = "удалить работника")
